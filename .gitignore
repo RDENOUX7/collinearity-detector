@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+
+# Tests et vérifications
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Éditeurs
+.vscode/
+.idea/
+
+# Système
+.DS_Store
