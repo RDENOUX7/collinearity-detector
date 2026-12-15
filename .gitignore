@@ -21,3 +21,6 @@ htmlcov/
 
 # Système
 .DS_Store
+
+# R
+.Rhistory

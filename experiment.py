@@ -1,14 +1,41 @@
+"""
+Expérience : retrouver une relation cachée entre colonnes, puis mesurer
+à partir de quel niveau de bruit le détecteur ne la voit plus.
 
+Les données vérifient x3 = x1 + 2 x2 + epsilon, avec epsilon ~ N(0, bruit²).
+
+Le script :
+1. retrouve la relation exacte quand le bruit est nul ;
+2. mesure le rapport sigma_min / sigma_max pour plusieurs niveaux de bruit ;
+3. compare ce rapport à sa prédiction théorique ;
+4. cherche par dichotomie le niveau de bruit où la détection bascule ;
+5. enregistre la figure dans docs/figures/.
+"""
+
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")  # Enregistre la figure sans ouvrir de fenêtre.
+
+import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
 
-from rank import rank_svd, detect_dependencies
+from rank import detect_dependencies, rank_svd
+
+N_SAMPLES = 1000
+SEED = 42
+RELATIVE_TOL = 1e-8
+TRUE_RELATION = np.array([-1.0, -2.0, 1.0])
+
+FIGURE_PATH = Path(__file__).resolve().parent / "docs" / "figures" / "detection_bruit.png"
 
 
 def generate_data(
     n_samples: int,
     noise: float,
-    seed: int = 42
+    seed: int = SEED,
 ) -> NDArray[np.float64]:
     """
     Génère trois variables dont la troisième dépend
@@ -19,172 +46,165 @@ def generate_data(
 
     x1 = rng.normal(size=n_samples)
     x2 = rng.normal(size=n_samples)
-
     epsilon = rng.normal(scale=noise, size=n_samples)
 
     x3 = x1 + 2 * x2 + epsilon
 
-    X = np.column_stack((x1, x2, x3))
+    return np.column_stack((x1, x2, x3))
 
-    return X
 
-"""
-# Différents niveaux de bruit
-noise_levels = [0, 1e-12, 1e-8, 1e-4, 1e-2, 1]
-
-for noise in noise_levels:
-
-    X = generate_data(n_samples=1000, noise=noise)
+def singular_ratio(X: NDArray[np.float64]) -> float:
+    """Rapport sigma_min / sigma_max."""
 
     singular_values = np.linalg.svd(X, compute_uv=False)
 
-    tol = max(X.shape) * np.finfo(float).eps * singular_values[0]
-
-    numerical_rank = rank_svd(X)
-
-    ratio = singular_values[-1] / singular_values[0]
-
-    print("-" * 50)
-    print(f"Bruit : {noise:.0e}")
-    print("Valeurs singulières :", singular_values)
-    print("Rang numérique :", numerical_rank)
-    print("Rapport des valeurs singulières :", ratio)
-    print("Tolérance numérique :", tol)
-"""
-# Génération des données sans bruit
-X = generate_data(n_samples=1000, noise=0)
+    return float(singular_values[-1] / singular_values[0])
 
 
-# Détection automatique des dépendances
-singular_values, dependency_vectors, ratios = detect_dependencies(
-    X,
-    relative_tol=1e-8
-)
+def predicted_slope(n_samples: int = N_SAMPLES, seed: int = SEED) -> float:
+    """
+    Pente théorique du rapport sigma_min / sigma_max en fonction du bruit.
 
-print("\nValeurs singulières :")
-print(singular_values)
+    Le long de la direction unitaire v = (-1, -2, 1) / sqrt(6), on a
+    X v = epsilon / sqrt(6). Pour un petit bruit, sigma_min vaut donc
+    environ ||epsilon|| / sqrt(6) = bruit * ||z|| / sqrt(6), où z est le
+    bruit unitaire tiré par le générateur, et sigma_max ne change presque
+    pas. Le rapport est donc proportionnel au bruit.
+    """
 
-print("\nVecteurs de dépendance détectés :")
-print(dependency_vectors)
+    rng = np.random.default_rng(seed)
+    rng.normal(size=n_samples)  # x1
+    rng.normal(size=n_samples)  # x2
+    z = rng.normal(size=n_samples)  # bruit de variance 1
 
-print("\nRapports des valeurs singulières :")
-print(ratios)
+    sigma_max = np.linalg.svd(
+        generate_data(n_samples, 0.0, seed), compute_uv=False
+    )[0]
 
-# Vérification des relations détectées
-for vector in dependency_vectors:
-    print("\nRelation entre les colonnes :")
-    print(vector)
-
-    print("Résidu maximal :")
-    print(np.max(np.abs(X @ vector)))
-
-
-"""
-# Décomposition SVD
-U, singular_values, Vt = np.linalg.svd(X, full_matrices=False)
-
-# Dernier vecteur singulier droit
-dependency_vector = Vt[-1, :]
-
-print("Valeurs singulières :")
-print(singular_values)
-
-print("\nVecteur de dépendance :")
-print(dependency_vector)
-
-print("\nVérification de la dépendance :")
-print("X @ v =", X @ dependency_vector)
-
-print("\nRang numérique :", rank_svd(X))
-"""
+    return float(np.linalg.norm(z) / np.sqrt(6) / sigma_max)
 
 
-# Étude de la détection en fonction du bruit
+def find_transition(low: float = 1e-10, high: float = 1e-4) -> float:
+    """Cherche par dichotomie (en échelle log) le bruit où la détection s'arrête."""
 
-noise_levels = [0, 1e-12, 1e-8, 1e-6, 1e-4, 1e-2, 1]
+    for _ in range(60):
+        middle = float(np.sqrt(low * high))
+        _, vectors, _ = detect_dependencies(
+            generate_data(N_SAMPLES, middle), relative_tol=RELATIVE_TOL
+        )
 
-print("\nDétection des dépendances selon le bruit :")
+        if len(vectors) > 0:
+            low = middle
+        else:
+            high = middle
 
-for noise in noise_levels:
+    return low
 
-    # Génération des données
-    X = generate_data(
-        n_samples=1000,
-        noise=noise,
-        seed=42
+
+def show_exact_relation() -> None:
+    """Sans bruit : le détecteur doit retrouver (-1, -2, 1)."""
+
+    X = generate_data(N_SAMPLES, noise=0.0)
+
+    singular_values, vectors, ratios = detect_dependencies(
+        X, relative_tol=RELATIVE_TOL
     )
 
-    # Détection des dépendances
-    singular_values, dependency_vectors, ratios = detect_dependencies(
-        X,
-        relative_tol=1e-8
-    )
+    print("1. SANS BRUIT : RETROUVER LA RELATION CACHÉE")
+    print(f"   Valeurs singulières : {singular_values}")
+    print(f"   Rang numérique      : {rank_svd(X)}")
+    print(f"   Dépendances trouvées: {len(vectors)}")
 
-    # Affichage des résultats
-    print(f"\nBruit : {noise}")
-    print(f"Rapport détecté : {singular_values[-1] / singular_values[0]:.3e}")
-    print(f"Nombre de dépendances détectées : {len(dependency_vectors)}")
-
-    # Affichage de la relation si elle existe
-    if len(dependency_vectors) > 0:
-
-        vector = dependency_vectors[-1]
-
-        # Normalisation pour obtenir un coefficient égal à 1
+    for vector, ratio in zip(vectors, ratios):
         relation = vector / vector[-1]
+        residual = float(np.max(np.abs(X @ vector)))
+        print(f"   Relation (x3 = 1)   : {np.round(relation, 12)}")
+        print(f"   Attendue            : {TRUE_RELATION}")
+        print(f"   Rapport sigma_min/sigma_max : {ratio:.3e}")
+        print(f"   Résidu max |X v|    : {residual:.3e}")
 
-        print("Relation estimée :")
-        print(relation)
 
+def noise_study() -> tuple[list[float], list[float], float, float]:
+    """Mesure le rapport et la détection pour plusieurs niveaux de bruit."""
 
-import matplotlib.pyplot as plt
+    slope = predicted_slope()
+    transition = find_transition()
 
-# Niveaux de bruit strictement positifs pour l'échelle logarithmique
-noise_levels = [1e-12, 1e-10, 1e-8, 1e-7, 1e-6,
-                1e-5, 1e-4, 1e-3, 1e-2, 1]
-
-noise_ratios: list[float] = []
-
-# Calcul du rapport pour chaque niveau de bruit
-for noise in noise_levels:
-
-    X = generate_data(
-        n_samples=1000,
-        noise=noise,
-        seed=42
+    print("\n2. QUAND LE BRUIT AUGMENTE")
+    print(f"   Seuil relatif : {RELATIVE_TOL:.0e}")
+    print(f"   Pente théorique du rapport : {slope:.4f} x bruit")
+    print(
+        f"   Bascule prédite : bruit = {RELATIVE_TOL / slope:.3e} | "
+        f"mesurée : {transition:.3e}\n"
     )
 
-    singular_values = np.linalg.svd(
-        X,
-        compute_uv=False
+    print(f"   {'Bruit':>8} {'Rapport mesuré':>16} {'Prédiction':>12} {'Détectée':>10}")
+
+    for noise in [0.0, 1e-12, 1e-8, 1e-6, 1e-4, 1e-2, 1e-1, 1.0]:
+        X = generate_data(N_SAMPLES, noise)
+        _, vectors, _ = detect_dependencies(X, relative_tol=RELATIVE_TOL)
+
+        prediction = f"{slope * noise:.3e}" if noise > 0 else "—"
+
+        print(
+            f"   {noise:>8.0e} {singular_ratio(X):>16.3e} {prediction:>12} "
+            f"{'oui' if len(vectors) else 'non':>10}"
+        )
+
+    noise_levels = [float(x) for x in np.logspace(-12, 0, 25)]
+    ratios = [singular_ratio(generate_data(N_SAMPLES, noise)) for noise in noise_levels]
+
+    return noise_levels, ratios, slope, transition
+
+
+def save_figure(
+    noise_levels: list[float],
+    ratios: list[float],
+    slope: float,
+    transition: float,
+) -> None:
+    """Trace le rapport mesuré, sa prédiction et le seuil de détection."""
+
+    FIGURE_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    noise = np.array(noise_levels)
+
+    fig, ax = plt.subplots(figsize=(9, 5))
+
+    ax.loglog(noise, ratios, "o", label=r"Mesuré : $\sigma_{\min} / \sigma_{\max}$")
+    ax.loglog(noise, slope * noise, "-", alpha=0.7,
+              label=rf"Théorie : {slope:.3f} $\times$ bruit")
+    ax.axhline(RELATIVE_TOL, linestyle="--", color="gray",
+               label=f"Seuil de détection ({RELATIVE_TOL:.0e})")
+    ax.axvline(transition, linestyle=":", color="gray")
+
+    ax.annotate(
+        f"bascule\nbruit ≈ {transition:.1e}",
+        xy=(transition, RELATIVE_TOL),
+        xytext=(transition * 30, RELATIVE_TOL / 300),
+        arrowprops={"arrowstyle": "->"},
     )
+    ax.text(1e-11, 3e-8, "dépendance détectée", fontsize=9)
+    ax.text(1e-5, 3e-8, "non détectée", fontsize=9)
 
-    ratio = singular_values[-1] / singular_values[0]
-    noise_ratios.append(ratio)
+    ax.set_xlabel("Écart-type du bruit")
+    ax.set_ylabel(r"$\sigma_{\min} / \sigma_{\max}$")
+    ax.set_title("Détection de la colinéarité en fonction du bruit")
+    ax.grid(True, which="both", alpha=0.3)
+    ax.legend(loc="upper left")
 
-# Création du graphique
-plt.figure(figsize=(9, 5))
+    fig.tight_layout()
+    fig.savefig(FIGURE_PATH, dpi=150)
+    plt.close(fig)
 
-plt.loglog(
-    noise_levels,
-    noise_ratios,
-    marker="o",
-    label="Rapport des valeurs singulières"
-)
+    print(f"\nFigure enregistrée : {FIGURE_PATH}")
 
-# Seuil de détection
-plt.axhline(
-    y=1e-8,
-    linestyle="--",
-    label="Seuil de détection (1e-8)"
-)
 
-plt.xlabel("Niveau de bruit")
-plt.ylabel("Rapport sigma_min / sigma_max")
-plt.title("Détection de la colinéarité en fonction du bruit")
+def main() -> None:
+    show_exact_relation()
+    noise_levels, ratios, slope, transition = noise_study()
+    save_figure(noise_levels, ratios, slope, transition)
 
-plt.grid(True, which="both")
-plt.legend()
 
-plt.tight_layout()
-plt.show()
+if __name__ == "__main__":
+    main()

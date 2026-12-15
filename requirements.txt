@@ -1,0 +1,6 @@
+numpy>=2.0
+matplotlib>=3.8
+sympy>=1.12
+pytest>=8.0
+hypothesis>=6.0
+mypy>=1.10

@@ -33,8 +33,6 @@ def test_rank_transpose(m: int, n: int, data: st.DataObject) -> None:
     assert rank_A == rank_AT
 
 
-
-
 @given(
     m=st.integers(min_value=3, max_value=100),
     data=st.data()
@@ -93,3 +91,28 @@ def test_detect_exact_dependency(m: int, data: st.DataObject) -> None:
         atol=1e-8
     )
 
+
+
+@given(
+    m=st.integers(min_value=1, max_value=6),
+    n=st.integers(min_value=1, max_value=6),
+    exponent=st.integers(min_value=-12, max_value=12),
+    data=st.data()
+)
+@settings(max_examples=100)
+def test_rank_gauss_scale_invariance(
+    m: int, n: int, exponent: int, data: st.DataObject
+) -> None:
+    """Multiplier une matrice par une constante non nulle ne change pas son rang."""
+
+    values = data.draw(
+        st.lists(
+            st.integers(min_value=-5, max_value=5),
+            min_size=m * n,
+            max_size=m * n
+        )
+    )
+
+    A = np.array(values, dtype=float).reshape(m, n)
+
+    assert rank_gauss(10.0**exponent * A) == rank_gauss(A)

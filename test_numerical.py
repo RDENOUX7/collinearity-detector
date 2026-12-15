@@ -26,12 +26,16 @@ def test_rank_two() -> None:
 
 
 def test_small_perturbation() -> None:
-    """Une perturbation très faible peut être ignorée par la tolérance."""
+    """Une perturbation très faible est ignorée par la tolérance."""
 
     A = np.array([
         [1.0, 2.0],
-        [2.0, 4.0 + 1e-16]
+        [2.0, 4.0 + 4e-15]
     ])
+
+    # La perturbation existe bien en float64 (4.0 + 1e-16 serait arrondi
+    # à 4.0 exactement : la matrice serait alors de rang 1 sans perturbation).
+    assert A[1, 1] != 4.0
 
     assert rank_svd(A) == 1
 

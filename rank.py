@@ -12,7 +12,10 @@ def rank_gauss(A: ArrayLike, tol: float = 1e-10) -> int:
     A : array-like
         Matrice dont on veut calculer le rang.
     tol : float
-        Seuil en dessous duquel un pivot est considéré nul.
+        Seuil relatif : un pivot est considéré nul si sa valeur absolue
+        est inférieure ou égale à tol * max|A_ij|. Le seuil suit ainsi
+        l'échelle de la matrice : multiplier A par une constante non
+        nulle ne change pas le rang calculé.
 
     Returns
     -------
@@ -30,6 +33,10 @@ def rank_gauss(A: ArrayLike, tol: float = 1e-10) -> int:
     m, n = A.shape
     rank = 0
 
+    # Seuil relatif à l'échelle de la matrice
+    scale = float(np.max(np.abs(A))) if A.size else 0.0
+    threshold = tol * scale
+
     # Parcours des colonnes
     for col in range(n):
 
@@ -41,7 +48,7 @@ def rank_gauss(A: ArrayLike, tol: float = 1e-10) -> int:
         pivot_row = rank + np.argmax(np.abs(A[rank:, col]))
 
         # Vérification du pivot
-        if abs(A[pivot_row, col]) <= tol:
+        if abs(A[pivot_row, col]) <= threshold:
             continue
 
         # Échange des lignes
@@ -62,22 +69,6 @@ def rank_gauss(A: ArrayLike, tol: float = 1e-10) -> int:
         rank += 1
 
     return rank
-
-
-if __name__ == "__main__":
-
-    A = np.array([
-        [1, 2, 3],
-        [2, 4, 6],
-        [1, 1, 1]
-    ], dtype=float)
-
-    print("Matrice A :")
-    print(A)
-
-    print("\nRésultats :")
-    print("Rang calculé par notre algorithme :", rank_gauss(A))
-    print("Rang calculé par NumPy :", np.linalg.matrix_rank(A))
 
 
 def rank_svd(A: ArrayLike, tol: float | None = None) -> int:
@@ -178,3 +169,19 @@ def detect_dependencies(
     dependency_vectors = Vt[mask, :]
 
     return singular_values, dependency_vectors, ratios[mask]
+
+
+if __name__ == "__main__":
+
+    A = np.array([
+        [1, 2, 3],
+        [2, 4, 6],
+        [1, 1, 1]
+    ], dtype=float)
+
+    print("Matrice A :")
+    print(A)
+
+    print("\nRésultats :")
+    print("Rang calculé par notre algorithme :", rank_gauss(A))
+    print("Rang calculé par NumPy :", np.linalg.matrix_rank(A))
