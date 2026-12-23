@@ -86,7 +86,7 @@ L'algorithme met la matrice sous forme échelonnée réduite et compte les pivot
 
 ```math
 A = \begin{pmatrix} 1 & 2 & 3 \\ 2 & 4 & 6 \\ 1 & 1 & 1 \end{pmatrix}
-\medspace \longrightarrow\medspace 
+\; \longrightarrow\; 
 \begin{pmatrix} 1 & 0 & -1 \\ 0 & 1 & 2 \\ 0 & 0 & 0 \end{pmatrix}
 ```
 
@@ -100,7 +100,7 @@ On trouve deux pivots, donc $`\mathrm{rang}(A) = 2`$. La forme réduite donne au
 On compte les valeurs singulières supérieures à
 
 ```math
-\tau = \max(m, n)\medspace  \varepsilon_{\text{machine}}\medspace  \sigma_{\max} ,
+\tau = \max(m, n)\;  \varepsilon_{\text{machine}}\;  \sigma_{\max} ,
 ```
 
 la tolérance standard (celle de `numpy.linalg.matrix_rank`). Elle sert uniquement à absorber les **erreurs d'arrondi** du calcul flottant.
@@ -110,7 +110,7 @@ la tolérance standard (celle de `numpy.linalg.matrix_rank`). Elle sert uniqueme
 La fonction retient les directions dont la valeur singulière est inférieure à
 
 ```math
-\max\big(\tau,\medspace  \text{relative\_tol} \times \sigma_{\max}\big),
+\max\big(\tau,\;  \text{relative\_tol} \times \sigma_{\max}\big),
 ```
 
 et renvoie trois éléments : toutes les valeurs singulières, les vecteurs de dépendance retenus et leurs rapports $`\sigma_i / \sigma_{\max}`$.
@@ -144,7 +144,7 @@ avec une graine fixe (`seed=42`).
 **Le raisonnement théorique.** Le long de la direction unitaire $`\hat v = (-1,-2,1)/\sqrt{6}`$, on a $`X\hat v = \varepsilon / \sqrt{6}`$. Le plus petit résidu possible vaut donc environ $`\Vert \varepsilon\Vert _2 / \sqrt 6`$. Comme $`\sigma_{\max}`$ ne bouge presque pas, le rapport est **proportionnel au bruit** :
 
 ```math
-\frac{\sigma_{\min}}{\sigma_{\max}} \approx \frac{\Vert z\Vert _2}{\sqrt{6}\medspace \sigma_{\max}} \times \text{bruit} \approx 0{,}1678 \times \text{bruit},
+\frac{\sigma_{\min}}{\sigma_{\max}} \approx \frac{\Vert z\Vert _2}{\sqrt{6}\; \sigma_{\max}} \times \text{bruit} \approx 0{,}1678 \times \text{bruit},
 ```
 
 où $`z`$ désigne le bruit tiré par le générateur, avant multiplication par l'écart-type. La détection s'arrête quand ce rapport dépasse $`10^{-8}`$, c'est-à-dire pour un bruit d'environ $`10^{-8} / 0{,}1678 \approx 5{,}96\times10^{-8}`$.
